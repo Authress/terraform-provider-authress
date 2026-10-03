@@ -139,6 +139,7 @@ func (p *authressProvider) Resources(_ context.Context) []func() resource.Resour
 		NewAccessRecordGranularResource,
 		NewRoleResource,
 		NewServiceClientResource,
+		NewApplicationResource,
 	}
 }
 
