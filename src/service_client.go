@@ -236,6 +236,18 @@ func (r *ServiceClientInterfaceProvider) Create(ctx context.Context, req resourc
 		}
 	}
 
+	// Persist the options the provider actually materialized, not the planned values.
+	// Authress applies defaults/normalization to options server-side, so the create
+	// response can omit them and the plan's options may be nil; keeping either would
+	// diverge from remote and break the next apply with an inconsistent-result error.
+	// Re-read the client (as Update does) so options come from the authoritative source.
+	refreshedClient, _, readErr := r.sdk.ServiceClients.GetClient(ctx, clientId)
+	if readErr != nil {
+		resp.Diagnostics.AddError("Failed to refresh service client after creation", readErr.Error())
+		return
+	}
+	planned.Options = mapSdkServiceClientToTerraform(refreshedClient).Options
+
 	diags = resp.State.Set(ctx, planned)
 	resp.Diagnostics.Append(diags...)
 }

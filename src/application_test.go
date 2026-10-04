@@ -11,6 +11,8 @@ import (
 
 	"github.com/authress/authress-sdk.go/apis"
 	"github.com/authress/authress-sdk.go/models"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	TerraformType "github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -249,4 +251,34 @@ func TestCreateApplication_409_AdoptFlow(t *testing.T) {
 	tfApplication := MapSdkApplicationToTerraform(result)
 	assert.Equal(t, "app_test", tfApplication.ApplicationID.ValueString())
 	assert.Equal(t, "Test Application", tfApplication.Name.ValueString())
+}
+
+func TestApplicationSchema_ApplicationIdIsComputedOnly(t *testing.T) {
+	ctx := context.Background()
+	provider := &ApplicationInterfaceProvider{}
+
+	resp := &resource.SchemaResponse{}
+	provider.Schema(ctx, resource.SchemaRequest{}, resp)
+
+	attr, ok := resp.Schema.Attributes["application_id"]
+	require.True(t, ok)
+
+	stringAttr, ok := attr.(schema.StringAttribute)
+	require.True(t, ok)
+
+	// Authress assigns the id server-side; a config that never sets application_id
+	// must be valid, so the attribute is computed-only and never required/optional.
+	assert.True(t, stringAttr.Computed)
+	assert.False(t, stringAttr.Required)
+	assert.False(t, stringAttr.Optional)
+}
+
+func TestApplicationSchema_ApplicationIdPopulatedFromApiResponse(t *testing.T) {
+	createdTime, _ := time.Parse(time.RFC3339, "2024-01-01T00:00:00Z")
+	lastUpdated, _ := time.Parse(time.RFC3339, "2024-01-02T00:00:00Z")
+	sdkApplication := models.NewApplication("app_server_generated", createdTime, lastUpdated)
+
+	result := MapSdkApplicationToTerraform(sdkApplication)
+
+	assert.Equal(t, "app_server_generated", result.ApplicationID.ValueString())
 }

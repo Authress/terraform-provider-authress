@@ -367,3 +367,48 @@ func TestUpdateServiceClient_KeyDiffTriggersPostAndDelete(t *testing.T) {
 	assert.True(t, getCalled)
 	assert.Equal(t, "sc_test_client", refreshed.ClientId)
 }
+
+func TestCreateServiceClient_OptionsSourcedFromApiNotPlan(t *testing.T) {
+	createResponseWithoutOptions := `{
+		"clientId": "sc_test_client",
+		"name": "Test Service Client",
+		"createdTime": "2024-01-15T12:00:00Z"
+	}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/v1/clients":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(createResponseWithoutOptions))
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/clients/"):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(testServiceClientJSON))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	client := newTestClient(server)
+	ctx := context.Background()
+
+	// The plan omits the options block entirely — options is nil.
+	planned := AuthressServiceClientResource{Name: TerraformType.StringValue("Test Service Client")}
+
+	sdkClient := mapTerraformServiceClientToSdk(&planned)
+	returnedClient, _, err := client.ServiceClients.CreateClient(ctx, sdkClient)
+	require.NoError(t, err)
+	// The create response is sparse and omits options, so the plan's nil options would
+	// otherwise persist and diverge from remote.
+	require.False(t, returnedClient.HasOptions())
+
+	refreshedClient, _, readErr := client.ServiceClients.GetClient(ctx, returnedClient.ClientId)
+	require.NoError(t, readErr)
+	planned.Options = mapSdkServiceClientToTerraform(refreshedClient).Options
+
+	require.NotNil(t, planned.Options)
+	assert.True(t, planned.Options.GrantUserPermissionsAccess.ValueBool())
+	assert.False(t, planned.Options.GrantTokenGeneration.ValueBool())
+}
