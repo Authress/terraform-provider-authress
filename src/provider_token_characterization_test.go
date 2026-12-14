@@ -142,11 +142,38 @@ func TestExtractApiUrlFromJwt_FixtureEdDSATokenIsRejectedWithTheSameAudError(t *
 		"Got: acc_fixture.accounts.authress.io. Update your GitHub/GitLab OIDC token audience configuration.")
 }
 
-func TestExtractApiUrlFromJwt_ServiceClientAccessKeyIsRejectedAsUndecodablePayload(t *testing.T) {
+// The JSON parser's own message text is not asserted: Go 1.25 quotes the rejected byte as '\u0091' and Go 1.27 (encoding/json rebuilt on json/v2) as '\x91'.
+// Both are a *json.SyntaxError, which is what the provider depends on.
+func assertJsonPayloadParseError(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.True(t, strings.HasPrefix(err.Error(), "failed to parse JWT payload: "), err.Error())
+	var syntaxError *json.SyntaxError
+	assert.ErrorAs(t, err, &syntaxError)
+}
+
+func TestExtractApiUrlFromJwt_ServiceClientAccessKeyIsRejectedAsUnparseablePayload(t *testing.T) {
 	_, err := extractApiUrlFromJwt(serviceClientAccessKey)
 
-	require.Error(t, err)
-	assert.EqualError(t, err, "failed to parse JWT payload: invalid character '\\x91' looking for beginning of value")
+	assertJsonPayloadParseError(t, err)
+}
+
+func TestExtractApiUrlFromJwt_PayloadThatIsNotJsonIsRejectedAsUnparseablePayload(t *testing.T) {
+	_, err := extractApiUrlFromJwt(base64UrlJson(eddsaHeader) + "." + base64UrlJson("not json") + "." + smallEdDSASignature)
+
+	assertJsonPayloadParseError(t, err)
+}
+
+func TestExtractApiUrlFromJwt_PayloadWithoutAudIsRejected(t *testing.T) {
+	_, err := extractApiUrlFromJwt(base64UrlJson(eddsaHeader) + "." + base64UrlJson(`{"sub":"user_fixture"}`) + "." + smallEdDSASignature)
+
+	assert.EqualError(t, err, "JWT missing 'aud' claim")
+}
+
+func TestExtractApiUrlFromJwt_PayloadWhoseAudIsNotAStringIsRejectedAsMissingAud(t *testing.T) {
+	_, err := extractApiUrlFromJwt(base64UrlJson(eddsaHeader) + "." + base64UrlJson(`{"aud":["https://acc_fixture.api.authress.io"]}`) + "." + smallEdDSASignature)
+
+	assert.EqualError(t, err, "JWT missing 'aud' claim")
 }
 
 func TestExtractApiUrlFromJwt_ServiceClientAccessKeyWhoseKeyIdLengthIsNotBase64ValidIsRejectedAsUndecodablePayload(t *testing.T) {
@@ -185,7 +212,7 @@ func TestProviderConfigure_ServiceClientAccessKeyInProviderBlockIsRejectedAsInva
 	require.True(t, response.Diagnostics.HasError())
 	require.Len(t, response.Diagnostics.Errors(), 1)
 	assert.Equal(t, "Invalid Authress Token", response.Diagnostics.Errors()[0].Summary())
-	assert.Equal(t, "failed to parse JWT payload: invalid character '\\x91' looking for beginning of value", response.Diagnostics.Errors()[0].Detail())
+	assert.True(t, strings.HasPrefix(response.Diagnostics.Errors()[0].Detail(), "failed to parse JWT payload: "), response.Diagnostics.Errors()[0].Detail())
 	assert.Nil(t, response.ResourceData)
 }
 
@@ -198,7 +225,7 @@ func TestProviderConfigure_ServiceClientAccessKeyInEnvironmentIsRejectedAsInvali
 	require.True(t, response.Diagnostics.HasError())
 	require.Len(t, response.Diagnostics.Errors(), 1)
 	assert.Equal(t, "Invalid Authress Token", response.Diagnostics.Errors()[0].Summary())
-	assert.Equal(t, "failed to parse JWT payload: invalid character '\\x91' looking for beginning of value", response.Diagnostics.Errors()[0].Detail())
+	assert.True(t, strings.HasPrefix(response.Diagnostics.Errors()[0].Detail(), "failed to parse JWT payload: "), response.Diagnostics.Errors()[0].Detail())
 }
 
 func TestProviderConfigure_ProviderBlockAccessKeyTakesPrecedenceOverEnvironment(t *testing.T) {
