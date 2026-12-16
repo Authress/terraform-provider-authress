@@ -366,7 +366,7 @@ func TestUpdateServiceClientAccessKey_KeyWithEmptyKeyIdInStateIsNotDeletedWhenRe
 	assert.Empty(t, callsMatching(*calls, "DELETE", "/access-keys/"))
 }
 
-func TestWillChangeInPhase1_AccessKeyBlockHasOnlyPublicKeyAndKeyIdAttributes(t *testing.T) {
+func TestAccessKeyBlockHasPublicKeyAlgorithmAndKeyIdAttributes(t *testing.T) {
 	_, schemaResponse := newServiceClientResourceUnderTest(t, httptest.NewServer(http.NotFoundHandler()))
 
 	accessKeyAttributes := schemaResponse.Schema.GetBlocks()["access_key"].GetNestedObject().GetAttributes()
@@ -375,8 +375,10 @@ func TestWillChangeInPhase1_AccessKeyBlockHasOnlyPublicKeyAndKeyIdAttributes(t *
 	for name := range accessKeyAttributes {
 		attributeNames = append(attributeNames, name)
 	}
-	assert.ElementsMatch(t, []string{"public_key", "key_id"}, attributeNames)
+	assert.ElementsMatch(t, []string{"public_key", "algorithm", "key_id"}, attributeNames)
 	assert.True(t, accessKeyAttributes["public_key"].IsRequired())
+	assert.True(t, accessKeyAttributes["algorithm"].IsOptional())
+	assert.True(t, accessKeyAttributes["algorithm"].IsComputed())
 	assert.True(t, accessKeyAttributes["key_id"].IsComputed())
 }
 

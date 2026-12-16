@@ -78,6 +78,7 @@ This is equivalent to creating a separate `authress_access_record` with `record_
 Repeatable. Each block registers a public key with the service client.
 
 - `public_key` - (Required) The Ed25519 public key (base64 DER format).
+- `algorithm` - (Optional) The signing algorithm of the key, `EdDSA` or `RS512`. Defaults to `EdDSA`.
 - `key_id` - (Computed) The key ID assigned by Authress.
 
 ### `statement` Block
