@@ -20,8 +20,8 @@ github.com/apparentlymart/go-textseg/v15 v15.0.0 h1:uYvfpb3DyLSCGWnctWKGj857c6ew
 github.com/apparentlymart/go-textseg/v15 v15.0.0/go.mod h1:K8XmNZdhEBkdlyDdvbmmsvpAG721bKi0joRfFdHIWJ4=
 github.com/armon/go-radix v1.0.0 h1:F4z6KzEeeQIMeLFa97iZU6vupzoecKdU5TX24SNppXI=
 github.com/armon/go-radix v1.0.0/go.mod h1:ufUuZ+zHj4x4TnLV4JWEpy2hxWSpsRywHrMgIH9cCH8=
-github.com/authress/authress-sdk.go v0.10.33 h1:1DXJeEcu2GaAP1wXU07X4myk6JJOJl7EpMW6JICrEoA=
-github.com/authress/authress-sdk.go v0.10.33/go.mod h1:CEvK7QvKISWpJi262VEtpDXtFOSr3DmLYwWYGFP3pCA=
+github.com/authress/authress-sdk.go v0.11.34 h1:MZnsoJJvvEKrW92yiy3MRMt9h064EDgiN5+tyw9aELs=
+github.com/authress/authress-sdk.go v0.11.34/go.mod h1:yAIWpmURuJo/3ib9wxx0hBlEz3PUEiNZFECA5guMfgM=
 github.com/bgentry/speakeasy v0.1.0 h1:ByYyxL9InA1OWqxJqqp2A5pYHUrCiAL6K3J+LKSsQkY=
 github.com/bgentry/speakeasy v0.1.0/go.mod h1:+zsyZBPWlz7T6j88CTgSN5bM796AkVf0kBD4zp0CCIs=
 github.com/bmatcuk/doublestar/v4 v4.10.0 h1:zU9WiOla1YA122oLM6i4EXvGW62DvKZVxIe6TYWexEs=
