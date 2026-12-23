@@ -169,7 +169,7 @@ func TestPublicKeyFixturesHaveTheDocumentedBase64Lengths(t *testing.T) {
 	}
 }
 
-func TestCreateServiceClientAccessKey_SendsPublicKeyVerbatimAsOnlyBodyProperty(t *testing.T) {
+func TestCreateServiceClientAccessKey_SendsPublicKeyVerbatimWithTheMlDsa44Algorithm(t *testing.T) {
 	for _, testCase := range publicKeysOfDifferentTypesAndSizes {
 		t.Run(testCase.name, func(t *testing.T) {
 			server, calls := newRecordingServiceClientServer(serviceClientServerOptions{})
@@ -185,7 +185,7 @@ func TestCreateServiceClientAccessKey_SendsPublicKeyVerbatimAsOnlyBodyProperty(t
 			keyRequests := callsMatching(*calls, "POST", "/access-keys")
 			require.Len(t, keyRequests, 1)
 			assert.Equal(t, "/v1/clients/sc_test_client/access-keys", keyRequests[0].Path)
-			assert.JSONEq(t, `{"publicKey":"`+testCase.publicKey+`"}`, keyRequests[0].Body)
+			assert.JSONEq(t, `{"publicKey":"`+testCase.publicKey+`","algorithm":"ML-DSA-44"}`, keyRequests[0].Body)
 		})
 	}
 }
@@ -225,7 +225,7 @@ func TestCreateServiceClientAccessKey_AppliesNoLengthLimitToPublicKey(t *testing
 	require.False(t, response.Diagnostics.HasError(), "%v", response.Diagnostics)
 	keyRequests := callsMatching(*calls, "POST", "/access-keys")
 	require.Len(t, keyRequests, 1)
-	assert.JSONEq(t, `{"publicKey":"`+longerThanServerPreviouslyAllowed+`"}`, keyRequests[0].Body)
+	assert.JSONEq(t, `{"publicKey":"`+longerThanServerPreviouslyAllowed+`","algorithm":"ML-DSA-44"}`, keyRequests[0].Body)
 }
 
 func TestReadServiceClientAccessKey_StateKeepsConfiguredPublicKeyWhenApiReturnsDifferentRepresentation(t *testing.T) {
@@ -298,7 +298,7 @@ func TestUpdateServiceClientAccessKey_ReplacingEd25519WithRsa4096CreatesNewKeyTh
 	require.False(t, response.Diagnostics.HasError(), "%v", response.Diagnostics)
 	created := callsMatching(*calls, "POST", "/access-keys")
 	require.Len(t, created, 1)
-	assert.JSONEq(t, `{"publicKey":"`+rsa4096SpkiBase64+`"}`, created[0].Body)
+	assert.JSONEq(t, `{"publicKey":"`+rsa4096SpkiBase64+`","algorithm":"ML-DSA-44"}`, created[0].Body)
 	deleted := callsMatching(*calls, "DELETE", "/access-keys/")
 	require.Len(t, deleted, 1)
 	assert.Equal(t, "/v1/clients/sc_test_client/access-keys/key-ed25519", deleted[0].Path)
@@ -366,7 +366,7 @@ func TestUpdateServiceClientAccessKey_KeyWithEmptyKeyIdInStateIsNotDeletedWhenRe
 	assert.Empty(t, callsMatching(*calls, "DELETE", "/access-keys/"))
 }
 
-func TestAccessKeyBlockHasPublicKeyAlgorithmAndKeyIdAttributes(t *testing.T) {
+func TestAccessKeyBlockHasOnlyPublicKeyAndKeyIdAttributes(t *testing.T) {
 	_, schemaResponse := newServiceClientResourceUnderTest(t, httptest.NewServer(http.NotFoundHandler()))
 
 	accessKeyAttributes := schemaResponse.Schema.GetBlocks()["access_key"].GetNestedObject().GetAttributes()
@@ -375,17 +375,15 @@ func TestAccessKeyBlockHasPublicKeyAlgorithmAndKeyIdAttributes(t *testing.T) {
 	for name := range accessKeyAttributes {
 		attributeNames = append(attributeNames, name)
 	}
-	assert.ElementsMatch(t, []string{"public_key", "algorithm", "key_id"}, attributeNames)
+	assert.ElementsMatch(t, []string{"public_key", "key_id"}, attributeNames)
 	assert.True(t, accessKeyAttributes["public_key"].IsRequired())
-	assert.True(t, accessKeyAttributes["algorithm"].IsOptional())
-	assert.True(t, accessKeyAttributes["algorithm"].IsComputed())
 	assert.True(t, accessKeyAttributes["key_id"].IsComputed())
 }
 
-func TestWillChangeInPhase1_PublicKeyDescriptionClaimsEd25519(t *testing.T) {
+func TestPublicKeyDescriptionNamesMlDsa44AndTheKmsPublicKey(t *testing.T) {
 	_, schemaResponse := newServiceClientResourceUnderTest(t, httptest.NewServer(http.NotFoundHandler()))
 
 	publicKeyAttribute := schemaResponse.Schema.GetBlocks()["access_key"].GetNestedObject().GetAttributes()["public_key"]
 
-	assert.Equal(t, "The Ed25519 public key. Used as the immutable identity for diff matching.", publicKeyAttribute.GetDescription())
+	assert.Equal(t, "The ML-DSA-44 public key, base64 encoded DER SubjectPublicKeyInfo, for example the `public_key` of an `aws_kms_public_key` of an `ML_DSA_44` AWS KMS key. Authress registers every access key as ML-DSA-44. Used as the immutable identity for diff matching.", publicKeyAttribute.GetDescription())
 }

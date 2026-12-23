@@ -55,12 +55,10 @@ type ServiceClientOptionsResource struct {
 
 type ServiceClientAccessKeyResource struct {
 	PublicKey TerraformType.String `tfsdk:"public_key"`
-	Algorithm TerraformType.String `tfsdk:"algorithm"`
 	KeyId     TerraformType.String `tfsdk:"key_id"`
 }
 
-// Service client keys are EdDSA until ML-DSA service client keys exist.
-const defaultAccessKeyAlgorithm = "EdDSA"
+const accessKeyAlgorithm = "ML-DSA-44"
 
 /*******************************************/
 /*******************************************/
@@ -117,14 +115,8 @@ func (r *ServiceClientInterfaceProvider) Schema(_ context.Context, _ resource.Sc
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"public_key": schema.StringAttribute{
-							Description: "The Ed25519 public key. Used as the immutable identity for diff matching.",
+							Description: "The ML-DSA-44 public key, base64 encoded DER SubjectPublicKeyInfo, for example the `public_key` of an `aws_kms_public_key` of an `ML_DSA_44` AWS KMS key. Authress registers every access key as ML-DSA-44. Used as the immutable identity for diff matching.",
 							Required:    true,
-						},
-						"algorithm": schema.StringAttribute{
-							Description:   "The signing algorithm of the key, EdDSA or RS512. Defaults to EdDSA.",
-							Optional:      true,
-							Computed:      true,
-							PlanModifiers: []planmodifier.String{stringDefault(defaultAccessKeyAlgorithm)},
 						},
 						"key_id": schema.StringAttribute{
 							Description: "The key ID assigned by Authress.",
@@ -227,7 +219,6 @@ func (r *ServiceClientInterfaceProvider) Create(ctx context.Context, req resourc
 			return
 		}
 		planned.AccessKeys[i].KeyId = TerraformType.StringValue(returnedKey.GetKeyId())
-		planned.AccessKeys[i].Algorithm = savedAlgorithm(returnedKey, key.Algorithm)
 	}
 
 	planned.ClientId = TerraformType.StringValue(returnedClient.ClientId)
@@ -380,7 +371,6 @@ func (r *ServiceClientInterfaceProvider) Update(ctx context.Context, req resourc
 
 	// Track key_id for newly created keys
 	newKeyIds := make(map[string]string) // public_key → key_id
-	newKeyAlgorithms := make(map[string]TerraformType.String)
 
 	// Keys in plan but not in state → POST (create)
 	for publicKey, plannedKey := range plannedKeys {
@@ -396,7 +386,6 @@ func (r *ServiceClientInterfaceProvider) Update(ctx context.Context, req resourc
 				return
 			}
 			newKeyIds[publicKey] = returnedKey.GetKeyId()
-			newKeyAlgorithms[publicKey] = savedAlgorithm(returnedKey, plannedKey.Algorithm)
 		}
 	}
 
@@ -444,13 +433,8 @@ func (r *ServiceClientInterfaceProvider) Update(ctx context.Context, req resourc
 			}
 			keyId = recoveredKeyIds[pk]
 		}
-		algorithm := planKey.Algorithm
-		if newAlgorithm, ok := newKeyAlgorithms[pk]; ok {
-			algorithm = newAlgorithm
-		}
 		finalKeys = append(finalKeys, ServiceClientAccessKeyResource{
 			PublicKey: planKey.PublicKey,
-			Algorithm: algorithm,
 			KeyId:     TerraformType.StringValue(keyId),
 		})
 	}
@@ -568,7 +552,6 @@ func mapSdkServiceClientToTerraform(sdkClient *models.Client) AuthressServiceCli
 		for _, key := range keys {
 			tf.AccessKeys = append(tf.AccessKeys, ServiceClientAccessKeyResource{
 				PublicKey: TerraformType.StringValue(key.GetPublicKey()),
-				Algorithm: TerraformType.StringPointerValue(key.Algorithm.Get()),
 				KeyId:     TerraformType.StringValue(key.GetKeyId()),
 			})
 		}
@@ -580,18 +563,8 @@ func mapSdkServiceClientToTerraform(sdkClient *models.Client) AuthressServiceCli
 func accessKeyRequestBody(key ServiceClientAccessKeyResource) *models.ClientAccessKey {
 	accessKeyBody := &models.ClientAccessKey{}
 	accessKeyBody.SetPublicKey(key.PublicKey.ValueString())
-	if !key.Algorithm.IsNull() && !key.Algorithm.IsUnknown() {
-		accessKeyBody.SetAlgorithm(key.Algorithm.ValueString())
-	}
+	accessKeyBody.SetAlgorithm(accessKeyAlgorithm)
 	return accessKeyBody
-}
-
-// The API returns the algorithm it saved; responses from before restrict-service returned it fall back to the plan.
-func savedAlgorithm(returnedKey *models.ClientAccessKey, plannedAlgorithm TerraformType.String) TerraformType.String {
-	if returnedAlgorithm := returnedKey.Algorithm.Get(); returnedAlgorithm != nil {
-		return TerraformType.StringValue(*returnedAlgorithm)
-	}
-	return plannedAlgorithm
 }
 
 func mapTerraformServiceClientToSdk(tf *AuthressServiceClientResource) *models.Client {
